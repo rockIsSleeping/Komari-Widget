@@ -1,4 +1,6 @@
 // KomariWidget — 桌面层 Komari 监控小窗（SwiftUI，单文件，swiftc 编译）
+// Copyright (C) 2026 Rockissleeping
+// SPDX-License-Identifier: GPL-3.0-or-later
 // API Key 存在钥匙串（service=komari-widget），通过 /usr/bin/security 读取，不落盘。
 
 import AppKit
