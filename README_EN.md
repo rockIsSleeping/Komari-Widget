@@ -194,6 +194,9 @@ security add-generic-password -U \
 
 ## Attribution & Disclaimer
 
+> [!WARNING]
+> This project is intended solely for monitoring servers that you own or have explicit authorization to access. The author assumes no responsibility or liability for any unauthorized use, misuse, or resulting consequences.
+
 - This is an **unofficial third-party macOS desktop widget** built for [Komari](https://github.com/komari-monitor/komari) (MIT License) and is not affiliated with or endorsed by the Komari project. The `Komari` name and trademarks belong to their respective owners.
 - The 5-tier latency signal palette draws visual inspiration from the community theme [Komari Glassmorphism](https://github.com/sanrokamlan-prog/komari-theme-Glassmorphism). No third-party source code or image assets are bundled; all UI components and 16 OS vector icons are drawn natively in SwiftUI.
 
