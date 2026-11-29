@@ -166,7 +166,7 @@ On first launch, a default config file is created at `~/Library/Application Supp
 <details>
 <summary><strong>📡 Latency Probe Matching & Color Thresholds</strong></summary>
 
-- Matches Komari ping task names by `<region><carrier>` (default regions: `北京`, `浙江`, `福建`; carriers: `电信`, `联通`, `移动` — customizable via `LatencyCarrier.regions` in `KomariWidget.swift`) and plots the median per round.
+- Matches Komari ping task names by `<region><carrier>` (default: `浙江电信`, `浙江联通`, `浙江移动` — customize `LatencyCarrier.regions` in `KomariWidget.swift`; when multiple regions are configured, the median per round is used).
 - Signal color thresholds: `≤60 ms` (emerald), `≤100 ms` (green), `≤160 ms` (lime), `≤200 ms` (yellow), `>200 ms` or timeout (rose).
 
 </details>

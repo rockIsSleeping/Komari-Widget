@@ -110,7 +110,7 @@ enum LatencyCarrier: String, CaseIterable {
     case unicom = "联通"
     case mobile = "移动"
 
-    static let regions = ["北京", "浙江", "福建"]
+    static let regions = ["浙江"]
 
     func taskName(for region: String) -> String { region + rawValue }
 }

@@ -166,7 +166,7 @@ cd Komari-Widget
 <details>
 <summary><strong>📡 三网延迟探针命名规则与色阶</strong></summary>
 
-- 默认匹配 Komari Ping 任务名：`北京电信`、`浙江电信`、`福建电信`、`北京联通`、`浙江联通`、`福建联通`、`北京移动`、`浙江移动`、`福建移动`，每个运营商按三个地区的中位数着色（可在 `KomariWidget.swift` 的 `LatencyCarrier.regions` 中自定义地区列表）。
+- 默认匹配 Komari Ping 任务名：`浙江电信`、`浙江联通`、`浙江移动`（可在 `KomariWidget.swift` 的 `LatencyCarrier.regions` 中增改地区列表，配置多个地区时自动按中位数着色）。
 - 延迟色阶阈值：`≤60 ms`（深绿）、`≤100 ms`（亮绿）、`≤160 ms`（黄绿）、`≤200 ms`（黄色）、`>200 ms` 或超时（红色）。
 
 </details>
