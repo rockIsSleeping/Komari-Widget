@@ -1,0 +1,79 @@
+name: Build & Release macOS Universal
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Universal Binary (arm64 + x86_64)
+        run: |
+          set -euo pipefail
+          APP=build/KomariWidget.app
+          rm -rf build
+          mkdir -p "$APP/Contents/MacOS"
+
+          swiftc -O -swift-version 5 -parse-as-library \
+            -target arm64-apple-macos14.0 \
+            -framework AppKit -framework SwiftUI -framework Charts \
+            KomariWidget.swift -o build/KomariWidget-arm64
+
+          swiftc -O -swift-version 5 -parse-as-library \
+            -target x86_64-apple-macos14.0 \
+            -framework AppKit -framework SwiftUI -framework Charts \
+            KomariWidget.swift -o build/KomariWidget-x86_64
+
+          lipo -create -output "$APP/Contents/MacOS/KomariWidget" \
+            build/KomariWidget-arm64 build/KomariWidget-x86_64
+
+          VERSION="${GITHUB_REF_NAME#v}"
+          [[ "$GITHUB_REF_TYPE" == "tag" ]] || VERSION="0.0.0-dev"
+
+          cat > "$APP/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>KomariWidget</string>
+            <key>CFBundleDisplayName</key><string>Komari Widget</string>
+            <key>CFBundleIdentifier</key><string>com.komari.widget</string>
+            <key>CFBundleExecutable</key><string>KomariWidget</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>LSMinimumSystemVersion</key><string>14.0</string>
+            <key>LSUIElement</key><true/>
+            <key>NSPrincipalClass</key><string>NSApplication</string>
+          </dict>
+          </plist>
+          EOF
+
+          codesign --force --sign - "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" build/KomariWidget-macos-universal.zip
+          shasum -a 256 build/KomariWidget-macos-universal.zip > build/KomariWidget-macos-universal.zip.sha256
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KomariWidget-macos-universal
+          path: |
+            build/KomariWidget-macos-universal.zip
+            build/KomariWidget-macos-universal.zip.sha256
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            build/KomariWidget-macos-universal.zip
+            build/KomariWidget-macos-universal.zip.sha256

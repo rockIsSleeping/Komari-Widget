@@ -51,12 +51,12 @@
   </tr>
   <tr>
     <td width="50%">
-      <strong>📊 负载、月流量与三网延迟</strong><br>
-      一屏展示 CPU / 内存占用、当月上下行流量与重置日倒计时，以及 20 格三网延迟历史色块（悬停查看各地区采样明细）。
+      <strong>📊 负载、配额与可配置三网延迟</strong><br>
+      一屏展示 CPU / 内存占用、当月流量、配额占比预警与重置倒计时；三网延迟探针支持在 <code>config.json</code> 自定义，无探针数据时自动收起。
     </td>
     <td width="50%">
-      <strong>🔐 钥匙串凭据与多屏位置记忆</strong><br>
-      API Key 保存在 macOS 钥匙串中绝不落盘；按外接显示器组合独立记录窗口比例位置，合盖、插拔外接屏自动归位。
+      <strong>🔐 免密兼容、多屏记忆与息屏省电</strong><br>
+      公开面板免 API Key 开箱即用，私有面板支持钥匙串与原生快速配置窗；多节点自动换行、状态栏在线数摘要、息屏自动暂停轮询。
     </td>
   </tr>
 </table>
@@ -79,19 +79,7 @@
 - **Xcode Command Line Tools**（提供 `swiftc`，如未安装可执行 `xcode-select --install`）
 - 一个已部署的 [Komari](https://github.com/komari-monitor/komari) 监控面板及 API Key
 
-### 1. 将 API Key 写入 macOS 钥匙串
-
-```bash
-security add-generic-password -U \
-  -s komari-widget \
-  -a komari.example.com \
-  -w "YOUR_KOMARI_API_KEY"
-```
-
-> [!NOTE]
-> 参数 `-s` 和 `-a` 需分别与配置文件中的 `keychainService`（默认 `komari-widget`）和 `keychainAccount` 保持一致。
-
-### 2. 编译、安装并注册开机自启
+### 1. 编译、安装并注册开机自启
 
 ```bash
 git clone https://github.com/rockIsSleeping/Komari-Widget.git
@@ -101,12 +89,25 @@ cd Komari-Widget
 
 脚本会自动编译 `KomariWidget.app`、安装至 `~/Applications/KomariWidget.app`，并注册 `LaunchAgent` 实现登录自启与异常自动拉起。
 
-### 3. 修改面板地址并重载配置
+### 2. 配置 Komari 面板地址（与可选 API Key）
 
-首次启动会在 `~/Library/Application Support/KomariWidget/config.json` 生成默认配置。右键点击桌面卡片（或点击顶部菜单栏的服务器图标）选择 **编辑配置…**，修改 `baseURL` 与 `keychainAccount` 后，再点击 **重新载入配置** 即可生效。
+启动后右键点击桌面卡片（或点击顶部菜单栏的服务器图标），选择 **面板与密钥设置…**，填入你的面板地址即可：
+
+- **公开可读的 Komari 面板**：API Key 直接留空即可连接。
+- **需要鉴权的私有面板**：在弹窗中填入 API Key（自动安全写入 macOS 钥匙串，不落盘），或用命令行写入：
+
+```bash
+security add-generic-password -U \
+  -s komari-widget \
+  -a komari.example.com \
+  -w "YOUR_KOMARI_API_KEY"
+```
+
+> [!NOTE]
+> 如需手动编辑完整配置，可在右键/菜单栏点击 **编辑配置…** 打开 `~/Library/Application Support/KomariWidget/config.json`，保存后点 **重新载入配置** 即刻生效。
 
 > [!TIP]
-> 仅需编译不安装时，可直接运行 `./build.sh`（产物位于 `build/KomariWidget.app`）。
+> 仅需编译不安装时，可直接运行 `./build.sh`（产物位于 `build/KomariWidget.app`）。仓库也内置了 GitHub Actions（`release.yml`），推送 `v*` 标签即可自动构建 Apple Silicon + Intel 通用二进制 Release。
 
 ### 卸载
 
@@ -130,6 +131,11 @@ cd Komari-Widget
 | `refreshSeconds` | `Double` | `10` | 实时数据刷新间隔（秒，最低 `3`） |
 | `historyMinutes` | `Double` | `10` | 速率曲线展示的时间窗口（分钟） |
 | `offlineAfterSeconds` | `Double` | `30` | 节点超过该秒数无上报判定为离线 |
+| `columns` | `Int` | `4` | 每行最多展示的卡片数，超出自动换行（设为 `1` 即竖排） |
+| `showLatency` | `Bool` | `true` | 是否显示三网延迟色块（无匹配探针时自动隐藏） |
+| `latencyRegions` | `[String]` | `["浙江"]` | 延迟探针地区前缀列表（多地区自动取中位数，留空 `[]` 则直接匹配运营商名） |
+| `latencyCarriers` | `[String]` | `["电信", "联通", "移动"]` | 延迟探针线路名列表 |
+| `showStatusBarCount` | `Bool` | `true` | 是否在菜单栏图标旁显示在线节点摘要（如 `3/3`） |
 | `excludedNodeIDs` | `[String]` | `[]` | 需要隐藏的节点 UUID 列表 |
 | `resetDays` | `[String: Int]` | `{}` | 每月流量重置日，键支持节点 UUID 或节点名 |
 
@@ -138,7 +144,7 @@ cd Komari-Widget
 | 操作 | 效果 |
 | :--- | :--- |
 | **左键单击卡片** | 在默认浏览器中打开 Komari 面板 |
-| **右键卡片 / 点击菜单栏图标** | 打开菜单：立即刷新、移到当前屏幕右上角、解锁/锁定拖动、编辑或重载配置、退出 |
+| **右键卡片 / 点击菜单栏图标** | 立即刷新、移到右上角、解锁/锁定拖动、**面板与密钥设置**、编辑或重载配置、退出 |
 | **解锁后拖动卡片** | 自由摆放位置（靠边 `24pt` 内自动吸附），并按当前显示器组合独立记忆 |
 | **悬停图标 / 延迟色块** | 查看节点完整操作系统名称、各采样轮次时间与分地区延迟明细 |
 
@@ -148,16 +154,21 @@ cd Komari-Widget
 ```json
 {
   "baseURL": "https://komari.example.com",
+  "columns": 4,
   "excludedNodeIDs": [],
   "historyMinutes": 10,
   "keychainAccount": "komari.example.com",
   "keychainService": "komari-widget",
+  "latencyCarriers": ["电信", "联通", "移动"],
+  "latencyRegions": ["浙江"],
   "offlineAfterSeconds": 30,
   "refreshSeconds": 10,
   "resetDays": {
     "00000000-0000-0000-0000-000000000001": 12,
     "Tokyo-01": 1
-  }
+  },
+  "showLatency": true,
+  "showStatusBarCount": true
 }
 ```
 
@@ -166,7 +177,7 @@ cd Komari-Widget
 <details>
 <summary><strong>📡 三网延迟探针命名规则与色阶</strong></summary>
 
-- 默认匹配 Komari Ping 任务名：`浙江电信`、`浙江联通`、`浙江移动`（可在 `KomariWidget.swift` 的 `LatencyCarrier.regions` 中增改地区列表，配置多个地区时自动按中位数着色）。
+- 默认在 `config.json` 中匹配 `latencyRegions × latencyCarriers` 组合（默认 `浙江电信`、`浙江联通`、`浙江移动`）；配置多个地区时自动按中位数着色，若节点未配置对应探针则自动隐藏延迟区。
 - 延迟色阶阈值：`≤60 ms`（深绿）、`≤100 ms`（亮绿）、`≤160 ms`（黄绿）、`≤200 ms`（黄色）、`>200 ms` 或超时（红色）。
 
 </details>

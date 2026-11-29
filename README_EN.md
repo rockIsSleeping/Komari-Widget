@@ -51,12 +51,12 @@
   </tr>
   <tr>
     <td width="50%">
-      <strong>📊 Metrics, Traffic & Latency Bars</strong><br>
-      At-a-glance CPU/RAM bars, monthly traffic with reset countdown, and 20-slot multi-carrier latency history bars with hover tooltips.
+      <strong>📊 Metrics, Traffic Quotas & Configurable Latency</strong><br>
+      CPU/RAM bars, monthly traffic with quota alerts and reset countdowns, plus configurable 20-slot latency bars that auto-hide when no probes match.
     </td>
     <td width="50%">
-      <strong>🔐 Keychain Security & Multi-Display Memory</strong><br>
-      Stores your API key strictly in macOS Keychain (never written to disk) and remembers proportional positions per display arrangement.
+      <strong>🔐 Keychain & Public Mode, Grid Layout & Sleep Pause</strong><br>
+      Works out of the box with public panels or Keychain-backed API keys via a native setup dialog; multi-row grid layout, menu bar online summary, and auto-pause on screen sleep.
     </td>
   </tr>
 </table>
@@ -79,19 +79,7 @@
 - **Xcode Command Line Tools** (`xcode-select --install` for `swiftc`)
 - A running [Komari](https://github.com/komari-monitor/komari) monitoring server and API key
 
-### 1. Save your API key to macOS Keychain
-
-```bash
-security add-generic-password -U \
-  -s komari-widget \
-  -a komari.example.com \
-  -w "YOUR_KOMARI_API_KEY"
-```
-
-> [!NOTE]
-> Make sure `-s` and `-a` match `keychainService` (default: `komari-widget`) and `keychainAccount` in your `config.json`.
-
-### 2. Build, install & enable launch at login
+### 1. Build, install & enable launch at login
 
 ```bash
 git clone https://github.com/rockIsSleeping/Komari-Widget.git
@@ -101,12 +89,25 @@ cd Komari-Widget
 
 This builds `KomariWidget.app`, installs it to `~/Applications/KomariWidget.app`, and registers a `LaunchAgent` for automatic startup.
 
-### 3. Configure your Komari URL
+### 2. Configure your Komari URL (and optional API key)
 
-On first launch, a default config file is created at `~/Library/Application Support/KomariWidget/config.json`. Right-click any card (or click the menu bar server icon) → **编辑配置… (Edit Config)** to set your `baseURL` and `keychainAccount`, then click **重新载入配置 (Reload Config)**.
+Right-click any card (or click the menu bar server icon) → **面板与密钥设置… (Quick Setup)**:
+
+- **Public Komari dashboards**: leave the API key blank and save.
+- **Private dashboards**: enter your API key in the dialog (saved securely in macOS Keychain), or add it via CLI:
+
+```bash
+security add-generic-password -U \
+  -s komari-widget \
+  -a komari.example.com \
+  -w "YOUR_KOMARI_API_KEY"
+```
+
+> [!NOTE]
+> For advanced options, click **编辑配置… (Edit Config)** to open `~/Library/Application Support/KomariWidget/config.json`, then click **重新载入配置 (Reload Config)**.
 
 > [!TIP]
-> To compile locally without installing, run `./build.sh` (output: `build/KomariWidget.app`).
+> To compile locally without installing, run `./build.sh` (output: `build/KomariWidget.app`). Pushing a `v*` tag automatically triggers GitHub Actions (`release.yml`) to build a Universal (`arm64` + `x86_64`) Release archive.
 
 ### Uninstall
 
@@ -130,6 +131,11 @@ On first launch, a default config file is created at `~/Library/Application Supp
 | `refreshSeconds` | `Double` | `10` | Polling interval in seconds (min `3`) |
 | `historyMinutes` | `Double` | `10` | Time window for speed sparkline (minutes) |
 | `offlineAfterSeconds` | `Double` | `30` | Threshold in seconds before marking a node offline |
+| `columns` | `Int` | `4` | Max cards per row before wrapping (`1` for vertical sidebar) |
+| `showLatency` | `Bool` | `true` | Show latency history bars (auto-hidden when no probes match) |
+| `latencyRegions` | `[String]` | `["浙江"]` | Ping task region prefixes (median across multiple; `[]` matches carriers directly) |
+| `latencyCarriers` | `[String]` | `["电信", "联通", "移动"]` | Ping task carrier/route suffixes |
+| `showStatusBarCount` | `Bool` | `true` | Show online node ratio (e.g. `3/3`) next to the menu bar icon |
 | `excludedNodeIDs` | `[String]` | `[]` | Node UUIDs to hide from the widget |
 | `resetDays` | `[String: Int]` | `{}` | Monthly traffic reset day (keyed by node UUID or name) |
 
@@ -138,7 +144,7 @@ On first launch, a default config file is created at `~/Library/Application Supp
 | Action | Behavior |
 | :--- | :--- |
 | **Left-click card** | Opens your Komari dashboard in the default browser |
-| **Right-click / Menu bar icon** | Refresh now, snap to top-right, lock/unlock dragging, edit or reload config, quit |
+| **Right-click / Menu bar icon** | Refresh now, snap to top-right, lock/unlock dragging, **quick setup**, edit/reload config, quit |
 | **Drag when unlocked** | Freely reposition (snaps within `24pt` of edges); saved per connected display combo |
 | **Hover OS icon / latency bars** | Shows full OS string or per-round regional latency breakdown |
 
@@ -148,16 +154,21 @@ On first launch, a default config file is created at `~/Library/Application Supp
 ```json
 {
   "baseURL": "https://komari.example.com",
+  "columns": 4,
   "excludedNodeIDs": [],
   "historyMinutes": 10,
   "keychainAccount": "komari.example.com",
   "keychainService": "komari-widget",
+  "latencyCarriers": ["电信", "联通", "移动"],
+  "latencyRegions": ["浙江"],
   "offlineAfterSeconds": 30,
   "refreshSeconds": 10,
   "resetDays": {
     "00000000-0000-0000-0000-000000000001": 12,
     "Tokyo-01": 1
-  }
+  },
+  "showLatency": true,
+  "showStatusBarCount": true
 }
 ```
 
@@ -166,7 +177,7 @@ On first launch, a default config file is created at `~/Library/Application Supp
 <details>
 <summary><strong>📡 Latency Probe Matching & Color Thresholds</strong></summary>
 
-- Matches Komari ping task names by `<region><carrier>` (default: `浙江电信`, `浙江联通`, `浙江移动` — customize `LatencyCarrier.regions` in `KomariWidget.swift`; when multiple regions are configured, the median per round is used).
+- Matches Komari ping task names by `latencyRegions × latencyCarriers` from `config.json` (default: `浙江电信`, `浙江联通`, `浙江移动`). Multiple regions are aggregated by median; if a node has no matching probes, the latency section automatically collapses.
 - Signal color thresholds: `≤60 ms` (emerald), `≤100 ms` (green), `≤160 ms` (lime), `≤200 ms` (yellow), `>200 ms` or timeout (rose).
 
 </details>

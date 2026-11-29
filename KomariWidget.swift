@@ -16,6 +16,11 @@ struct WidgetConfig: Codable {
     var refreshSeconds = 10.0
     var historyMinutes = 10.0
     var offlineAfterSeconds = 30.0
+    var columns = 4
+    var showLatency = true
+    var latencyRegions: [String] = ["浙江"]
+    var latencyCarriers: [String] = ["电信", "联通", "移动"]
+    var showStatusBarCount = true
     var excludedNodeIDs: Set<String> = []
     /// 每月流量重置日，键为节点 UUID（也兼容节点名），例如：["node-uuid": 1]
     var resetDays: [String: Int] = [:]
@@ -31,6 +36,11 @@ struct WidgetConfig: Codable {
         refreshSeconds = max(3, try c.decodeIfPresent(Double.self, forKey: .refreshSeconds) ?? d.refreshSeconds)
         historyMinutes = try c.decodeIfPresent(Double.self, forKey: .historyMinutes) ?? d.historyMinutes
         offlineAfterSeconds = try c.decodeIfPresent(Double.self, forKey: .offlineAfterSeconds) ?? d.offlineAfterSeconds
+        columns = max(1, try c.decodeIfPresent(Int.self, forKey: .columns) ?? d.columns)
+        showLatency = try c.decodeIfPresent(Bool.self, forKey: .showLatency) ?? d.showLatency
+        latencyRegions = try c.decodeIfPresent([String].self, forKey: .latencyRegions) ?? d.latencyRegions
+        latencyCarriers = try c.decodeIfPresent([String].self, forKey: .latencyCarriers) ?? d.latencyCarriers
+        showStatusBarCount = try c.decodeIfPresent(Bool.self, forKey: .showStatusBarCount) ?? d.showStatusBarCount
         excludedNodeIDs = try c.decodeIfPresent(Set<String>.self, forKey: .excludedNodeIDs) ?? d.excludedNodeIDs
         resetDays = try c.decodeIfPresent([String: Int].self, forKey: .resetDays) ?? d.resetDays
     }
@@ -39,16 +49,20 @@ struct WidgetConfig: Codable {
         .appendingPathComponent("Library/Application Support/KomariWidget")
     static let url = dir.appendingPathComponent("config.json")
 
+    func save() {
+        try? FileManager.default.createDirectory(at: Self.dir, withIntermediateDirectories: true)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try? enc.encode(self).write(to: Self.url)
+    }
+
     static func load() -> WidgetConfig {
         if let data = try? Data(contentsOf: url),
            let cfg = try? JSONDecoder().decode(WidgetConfig.self, from: data) {
             return cfg
         }
         let cfg = WidgetConfig()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try? enc.encode(cfg).write(to: url)
+        cfg.save()
         return cfg
     }
 }
@@ -69,6 +83,18 @@ func readAPIKey(service: String, account: String) -> String? {
     return s
 }
 
+@discardableResult
+func saveAPIKey(_ key: String, service: String, account: String) -> Bool {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+    p.arguments = ["add-generic-password", "-U", "-s", service, "-a", account, "-w", key]
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    do { try p.run() } catch { return false }
+    p.waitUntilExit()
+    return p.terminationStatus == 0
+}
+
 // MARK: - API 模型
 
 struct APIResponse<T: Decodable>: Decodable {
@@ -84,6 +110,8 @@ struct NodeInfo: Decodable {
     let hidden: Bool?
     let os: String?
     let region: String?
+    let traffic_limit: Double?
+    let traffic_limit_type: String?
 }
 
 struct RecentRecord: Decodable {
@@ -105,16 +133,6 @@ struct LoadRecords: Decodable {
     let records: [Record]?
 }
 
-enum LatencyCarrier: String, CaseIterable {
-    case telecom = "电信"
-    case unicom = "联通"
-    case mobile = "移动"
-
-    static let regions = ["浙江"]
-
-    func taskName(for region: String) -> String { region + rawValue }
-}
-
 struct LatencySample {
     let time: Date
     let milliseconds: Double
@@ -127,6 +145,7 @@ struct LatencySample {
 struct LatencyRound: Identifiable {
     let id: Int
     let time: Date?
+    let regions: [String]
     let readings: [String: LatencySample]
 
     var median: Double? {
@@ -143,7 +162,11 @@ struct LatencyRound: Identifiable {
     var detail: String {
         let timestamp = time.map { $0.formatted(date: .omitted, time: .shortened) + " · " } ?? ""
         guard !readings.isEmpty else { return timestamp + "无采样" }
-        let regional = LatencyCarrier.regions.map { "\($0) \(readings[$0]?.label ?? "—")" }
+        let keys = regions.isEmpty ? [""] : regions
+        let regional = keys.map { region -> String in
+            let prefix = region.isEmpty ? "" : "\(region) "
+            return "\(prefix)\(readings[region]?.label ?? "—")"
+        }
         return timestamp + label + "\n" + regional.joined(separator: " · ")
     }
 }
@@ -152,22 +175,27 @@ struct LatencyHistory {
     static let segmentCount = 20
     var latestTime: Date?
     var interval: TimeInterval = 180
+    var regions: [String] = []
+    var carriers: [String] = []
     var samplesBySlot: [Int: [String: LatencySample]] = [:]
 
-    func rounds(for carrier: LatencyCarrier, now: Date) -> [LatencyRound] {
+    var hasAnyData: Bool { !samplesBySlot.isEmpty && !carriers.isEmpty }
+
+    func rounds(for carrier: String, now: Date) -> [LatencyRound] {
         // 容许接口将采样时间按分钟归整，给新一轮探测留出上报时间。
         let missingAfterLatest = latestTime.map {
             Int(max(0, now.timeIntervalSince($0) - 60) / interval)
         } ?? 0
+        let regionKeys = regions.isEmpty ? [""] : regions
         return (1 - Self.segmentCount...0).map { offset in
             let slot = offset + missingAfterLatest
             let samples = samplesBySlot[slot] ?? [:]
             var readings: [String: LatencySample] = [:]
-            for region in LatencyCarrier.regions {
-                readings[region] = samples[carrier.taskName(for: region)]
+            for region in regionKeys {
+                readings[region] = samples[region + carrier]
             }
             let time = readings.values.map(\.time).max() ?? latestTime?.addingTimeInterval(Double(slot) * interval)
-            return LatencyRound(id: slot, time: time, readings: readings)
+            return LatencyRound(id: slot, time: time, regions: regionKeys, readings: readings)
         }
     }
 }
@@ -188,9 +216,10 @@ struct PingRecords: Decodable {
     let tasks: [Probe]?
     let records: [Record]?
 
-    func history() -> LatencyHistory {
-        let wanted = Set(LatencyCarrier.allCases.flatMap { carrier in
-            LatencyCarrier.regions.map { carrier.taskName(for: $0) }
+    func history(regions: [String], carriers: [String]) -> LatencyHistory {
+        let regionKeys = regions.isEmpty ? [""] : regions
+        let wanted = Set(carriers.flatMap { carrier in
+            regionKeys.map { $0 + carrier }
         })
         let probes = Dictionary(uniqueKeysWithValues: (tasks ?? [])
             .filter { wanted.contains($0.name) }.map { ($0.id, $0) })
@@ -198,9 +227,11 @@ struct PingRecords: Decodable {
             guard let probe = probes[record.task_id], let time = parseDate(record.time) else { return nil }
             return (probe.name, LatencySample(time: time, milliseconds: record.value))
         }
-        guard let latest = samples.map({ $0.1.time }).max() else { return LatencyHistory() }
+        guard let latest = samples.map({ $0.1.time }).max() else {
+            return LatencyHistory(regions: regions, carriers: carriers)
+        }
         let interval = max(60, probes.values.map(\.interval).filter { $0 > 0 }.min() ?? 180)
-        var history = LatencyHistory(latestTime: latest, interval: interval)
+        var history = LatencyHistory(latestTime: latest, interval: interval, regions: regions, carriers: carriers)
         for (name, sample) in samples {
             let slot = Int((sample.time.timeIntervalSince(latest) / interval).rounded())
             guard slot > -LatencyHistory.segmentCount,
@@ -212,6 +243,7 @@ struct PingRecords: Decodable {
 }
 
 enum APIError: Error {
+    case invalidURL
     case unauthorized
     case http(Int)
     case server(String)
@@ -225,10 +257,10 @@ func parseDate(_ s: String) -> Date? {
 
 final class KomariAPI {
     let base: String
-    let key: String
+    let key: String?
     private let session: URLSession
 
-    init(base: String, key: String) {
+    init(base: String, key: String?) {
         self.base = base.hasSuffix("/") ? String(base.dropLast()) : base
         self.key = key
         let cfg = URLSessionConfiguration.ephemeral
@@ -238,8 +270,11 @@ final class KomariAPI {
     }
 
     func get<T: Decodable>(_ path: String, as _: T.Type) async throws -> T? {
-        var req = URLRequest(url: URL(string: base + path)!)
-        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        guard let url = URL(string: base + path) else { throw APIError.invalidURL }
+        var req = URLRequest(url: url)
+        if let key, !key.isEmpty {
+            req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        }
         let (data, resp) = try await session.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 401 || code == 403 { throw APIError.unauthorized }
@@ -265,6 +300,8 @@ struct NodeState: Identifiable {
     var weight: Int
     var os = ""
     var region = ""
+    var trafficLimit = 0.0
+    var trafficLimitType = ""
     var online = false
     var lastSeen: Date?
     var hasData = false
@@ -278,6 +315,21 @@ struct NodeState: Identifiable {
     var history: [Sample] = []
     var prefilled = false
     var latencyHistory = LatencyHistory()
+
+    var trafficUsedForLimit: Double {
+        switch trafficLimitType.lowercased() {
+        case "up": return monthUp
+        case "down": return monthDown
+        case "max": return max(monthUp, monthDown)
+        case "min": return min(monthUp, monthDown)
+        default: return monthUp + monthDown
+        }
+    }
+
+    var trafficUsageRatio: Double? {
+        guard trafficLimit > 0 else { return nil }
+        return max(0, trafficUsedForLimit / trafficLimit)
+    }
 }
 
 struct NodeUpdate {
@@ -291,15 +343,18 @@ final class Store: ObservableObject {
     @Published var nodes: [NodeState] = []
     @Published var lastSuccess: Date?
     @Published var errorText: String?
+    @Published var isStale = false
     @Published var now = Date()
 
     var config: WidgetConfig
     var onLayoutChange: (() -> Void)?
+    var onStateChange: (() -> Void)?
     private var api: KomariAPI?
     private var lastNodeList = Date.distantPast
     private var refreshing = false
     private var nextLatencyRefresh = Date.distantPast
     private var refreshingLatency = false
+    private var consecutiveFailures = 0
     private var timer: Timer?
 
     init(config: WidgetConfig) { self.config = config }
@@ -312,16 +367,29 @@ final class Store: ObservableObject {
         }
     }
 
+    func pause() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    func resume() {
+        start()
+    }
+
     func reloadConfig() {
         config = WidgetConfig.load()
         api = nil
         lastNodeList = .distantPast
         nextLatencyRefresh = .distantPast
+        consecutiveFailures = 0
+        isStale = false
         nodes = nodes.map { node in
             var node = node
             node.latencyHistory = LatencyHistory()
             return node
         }
+        onLayoutChange?()
+        onStateChange?()
         start()
     }
 
@@ -332,13 +400,10 @@ final class Store: ObservableObject {
     func refresh(forceLatency: Bool = false) async {
         guard !refreshing else { return }
         refreshing = true
-        defer { refreshing = false; now = Date() }
+        defer { refreshing = false; now = Date(); onStateChange?() }
 
         if api == nil {
-            guard let key = readAPIKey(service: config.keychainService, account: config.keychainAccount) else {
-                errorText = "钥匙串中没有 API Key"
-                return
-            }
+            let key = readAPIKey(service: config.keychainService, account: config.keychainAccount)
             api = KomariAPI(base: config.baseURL, key: key)
         }
         guard let api else { return }
@@ -375,20 +440,34 @@ final class Store: ObservableObject {
                 return all
             }
             for u in updates { apply(u) }
+            consecutiveFailures = 0
+            isStale = false
             lastSuccess = Date()
             errorText = nil
             if nodes.count != countBefore { onLayoutChange?() }
-        } catch APIError.unauthorized {
+        } catch APIError.invalidURL {
             self.api = nil
-            errorText = "API Key 无效"
+            consecutiveFailures += 1
+            isStale = !nodes.isEmpty && consecutiveFailures >= 3
+            errorText = "面板地址无效"
+        } catch APIError.unauthorized {
+            let hadKey = api.key != nil
+            self.api = nil
+            consecutiveFailures += 1
+            isStale = !nodes.isEmpty && consecutiveFailures >= 3
+            errorText = hadKey ? "API Key 无效" : "需要 API Key"
         } catch {
+            consecutiveFailures += 1
+            isStale = !nodes.isEmpty && consecutiveFailures >= 3
             errorText = "连接失败"
         }
     }
 
     private func refreshLatency(using api: KomariAPI, force: Bool) {
-        guard !nodes.isEmpty, !refreshingLatency, force || Date() >= nextLatencyRefresh else { return }
+        guard config.showLatency, !nodes.isEmpty, !refreshingLatency, force || Date() >= nextLatencyRefresh else { return }
         let ids = nodes.map(\.id)
+        let regions = config.latencyRegions
+        let carriers = config.latencyCarriers
         refreshingLatency = true
         nextLatencyRefresh = Date().addingTimeInterval(60)
 
@@ -398,7 +477,7 @@ final class Store: ObservableObject {
                 for id in ids {
                     group.addTask {
                         let ping = try? await api.get("/api/records/ping?uuid=\(id)&hours=1", as: PingRecords.self)
-                        return (id, ping?.history())
+                        return (id, ping?.history(regions: regions, carriers: carriers))
                     }
                 }
                 var byNode: [String: LatencyHistory] = [:]
@@ -408,12 +487,15 @@ final class Store: ObservableObject {
                 return byNode
             }
             guard self.api === api, !histories.isEmpty else { return }
+            var visibilityChanged = false
             nodes = nodes.map { node in
                 guard let history = histories[node.id] else { return node }
+                if node.latencyHistory.hasAnyData != history.hasAnyData { visibilityChanged = true }
                 var node = node
                 node.latencyHistory = history
                 return node
             }
+            if visibilityChanged { onLayoutChange?() }
         }
     }
 
@@ -425,10 +507,14 @@ final class Store: ObservableObject {
                 existing.weight = info.weight ?? 0
                 existing.os = info.os ?? ""
                 existing.region = info.region ?? ""
+                existing.trafficLimit = info.traffic_limit ?? 0
+                existing.trafficLimitType = info.traffic_limit_type ?? ""
                 result.append(existing)
             } else {
                 result.append(NodeState(id: info.uuid, name: info.name, weight: info.weight ?? 0,
-                                        os: info.os ?? "", region: info.region ?? ""))
+                                        os: info.os ?? "", region: info.region ?? "",
+                                        trafficLimit: info.traffic_limit ?? 0,
+                                        trafficLimitType: info.traffic_limit_type ?? ""))
             }
         }
         nodes = result.sorted {
@@ -691,6 +777,7 @@ struct MetricBar: View {
 
 struct NodeLatencyView: View {
     let history: LatencyHistory
+    let carriers: [String]
     let now: Date
     @Environment(\.colorScheme) private var colorScheme
 
@@ -722,14 +809,15 @@ struct NodeLatencyView: View {
     }
 
     var body: some View {
+        let activeCarriers = history.carriers.isEmpty ? carriers : history.carriers
         VStack(spacing: 3) {
-            ForEach(LatencyCarrier.allCases, id: \.self) { carrier in
+            ForEach(activeCarriers, id: \.self) { carrier in
                 let rounds = history.rounds(for: carrier, now: now)
                 let latest = rounds.last {
                     !$0.readings.isEmpty && ($0.time.map { now.timeIntervalSince($0) <= history.interval * 3 } ?? false)
                 }
                 HStack(spacing: 7) {
-                    Text(carrier.rawValue).foregroundStyle(.secondary)
+                    Text(carrier).foregroundStyle(.secondary)
                         .frame(width: 28, alignment: .leading)
                     HStack(spacing: 2) {
                         ForEach(rounds) { round in
@@ -737,7 +825,7 @@ struct NodeLatencyView: View {
                                 .fill(color(for: round))
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 7)
-                                .help("\(carrier.rawValue) · \(round.detail)")
+                                .help("\(carrier) · \(round.detail)")
                         }
                     }
                     .accessibilityHidden(true)
@@ -748,7 +836,7 @@ struct NodeLatencyView: View {
                         .help(latest?.detail ?? "暂无近期采样")
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(carrier.rawValue)延迟 \(latest?.label ?? "暂无数据")")
+                .accessibilityLabel("\(carrier)延迟 \(latest?.label ?? "暂无数据")")
             }
         }
         .font(.system(size: 10))
@@ -762,6 +850,7 @@ final class PulsingDotNSView: NSView {
     private let ringLayer = CALayer()
     private let coreLayer = CALayer()
     private var currentOnline: Bool?
+    private var currentActive: Bool?
     private var lastReducedMotion: Bool?
 
     override init(frame frameRect: NSRect) {
@@ -791,12 +880,13 @@ final class PulsingDotNSView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        if let online = currentOnline { applyColors(online: online) }
+        if let online = currentOnline { applyColors(online: online, active: currentActive ?? true) }
     }
 
-    private func applyColors(online: Bool) {
+    private func applyColors(online: Bool, active: Bool) {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            let cgColor = (online ? NSColor.systemGreen : NSColor.systemRed).cgColor
+            let color: NSColor = !active ? .systemOrange : (online ? .systemGreen : .systemRed)
+            let cgColor = color.cgColor
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             coreLayer.backgroundColor = cgColor
@@ -805,15 +895,16 @@ final class PulsingDotNSView: NSView {
         }
     }
 
-    func update(online: Bool, reduceMotion: Bool) {
-        applyColors(online: online)
+    func update(online: Bool, active: Bool, reduceMotion: Bool) {
+        applyColors(online: online, active: active)
 
-        guard currentOnline != online || lastReducedMotion != reduceMotion else { return }
+        guard currentOnline != online || currentActive != active || lastReducedMotion != reduceMotion else { return }
         currentOnline = online
+        currentActive = active
         lastReducedMotion = reduceMotion
         ringLayer.removeAllAnimations()
         ringLayer.opacity = 0
-        guard !reduceMotion else { return }
+        guard active, !reduceMotion else { return }
 
         let scale = CABasicAnimation(keyPath: "transform.scale")
         scale.fromValue = 1.0
@@ -833,16 +924,17 @@ final class PulsingDotNSView: NSView {
 
 struct StatusDot: NSViewRepresentable {
     let online: Bool
+    var active: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> PulsingDotNSView {
         let v = PulsingDotNSView(frame: NSRect(x: 0, y: 0, width: 18, height: 18))
-        v.update(online: online, reduceMotion: reduceMotion)
+        v.update(online: online, active: active, reduceMotion: reduceMotion)
         return v
     }
 
     func updateNSView(_ v: PulsingDotNSView, context: Context) {
-        v.update(online: online, reduceMotion: reduceMotion)
+        v.update(online: online, active: active, reduceMotion: reduceMotion)
     }
 }
 
@@ -1154,14 +1246,25 @@ struct NodeHeaderBadges: View {
 struct NodeCard: View {
     let node: NodeState
     let resetDay: Int?
+    let reserveTrafficSubline: Bool
+    let showLatency: Bool
+    let latencyCarriers: [String]
+    let stale: Bool
     let minutes: Double
     let now: Date
 
+    private func quotaColor(_ ratio: Double) -> Color {
+        if ratio >= 0.95 { return .red }
+        if ratio >= 0.80 { return .orange }
+        return .secondary
+    }
+
     var body: some View {
+        let hasResetOrQuota = resetDay != nil || (node.hasData && node.trafficUsageRatio != nil)
         Card {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    StatusDot(online: node.online)
+                    StatusDot(online: node.online, active: !stale)
                         .frame(width: 18, height: 18)
                         .padding(-5)
                     Text(node.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
@@ -1212,17 +1315,37 @@ struct NodeCard: View {
                             }
                         }
                         .font(.system(size: 11))
-                        Text(resetDay.map { resetText(day: $0, now: now) } ?? "暂无重置时间")
-                            .font(.system(size: 10)).foregroundStyle(.secondary)
+                        if reserveTrafficSubline {
+                            HStack(spacing: 6) {
+                                if let day = resetDay {
+                                    Text(resetText(day: day, now: now))
+                                        .foregroundStyle(.secondary)
+                                } else if !hasResetOrQuota {
+                                    Text(" ")
+                                        .opacity(0)
+                                        .accessibilityHidden(true)
+                                }
+                                Spacer(minLength: 4)
+                                if node.hasData, let ratio = node.trafficUsageRatio {
+                                    Text("\(Int((ratio * 100).rounded()))% / \(formatBytes(node.trafficLimit, decimals: 0))")
+                                        .monospacedDigit()
+                                        .foregroundStyle(quotaColor(ratio))
+                                }
+                            }
+                            .font(.system(size: 10))
+                            .lineLimit(1)
+                        }
                     }
 
-                    NodeLatencyView(history: node.latencyHistory, now: now)
+                    if showLatency {
+                        NodeLatencyView(history: node.latencyHistory, carriers: latencyCarriers, now: now)
+                    }
                 }
                 .compositingGroup()
-                .saturation(node.online ? 1 : 0)
+                .saturation(!node.online ? 0 : (stale ? 0.45 : 1))
             }
         }
-        .opacity(node.online ? 1 : 0.65)
+        .opacity(!node.online ? 0.65 : (stale ? 0.82 : 1))
     }
 }
 
@@ -1244,19 +1367,47 @@ struct ContentView: View {
         return "加载中…"
     }
 
+    private var nodeRows: [[NodeState]] {
+        let cols = max(1, store.config.columns)
+        return stride(from: 0, to: store.nodes.count, by: cols).map {
+            Array(store.nodes[$0..<min($0 + cols, store.nodes.count)])
+        }
+    }
+
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            HStack(alignment: .top, spacing: 10) {
-                if store.nodes.isEmpty {
-                    Card {
+            if store.nodes.isEmpty {
+                Card {
+                    VStack(spacing: 4) {
                         Text(store.errorText ?? "加载中…")
-                            .font(.system(size: 12)).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 60)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        if store.errorText != nil {
+                            Text("右键或菜单栏可快速配置")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.tertiary)
+                        }
                     }
+                    .frame(maxWidth: .infinity, minHeight: 60)
                 }
-                ForEach(store.nodes) { n in
-                    NodeCard(node: n, resetDay: store.resetDay(for: n),
-                             minutes: store.config.historyMinutes, now: store.now)
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(nodeRows.enumerated()), id: \.offset) { _, row in
+                        let rowShowsSubline = row.contains {
+                            store.resetDay(for: $0) != nil || ($0.hasData && $0.trafficUsageRatio != nil)
+                        }
+                        let rowShowsLatency = store.config.showLatency && row.contains { $0.latencyHistory.hasAnyData }
+                        HStack(alignment: .top, spacing: 10) {
+                            ForEach(row) { n in
+                                NodeCard(node: n, resetDay: store.resetDay(for: n),
+                                         reserveTrafficSubline: rowShowsSubline,
+                                         showLatency: rowShowsLatency,
+                                         latencyCarriers: store.config.latencyCarriers,
+                                         stale: store.isStale,
+                                         minutes: store.config.historyMinutes, now: store.now)
+                            }
+                        }
+                    }
                 }
             }
             Text(statusText)
@@ -1358,6 +1509,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.onLayoutChange = { [weak self] in
             DispatchQueue.main.async { self?.fitWindow() }
         }
+        store.onStateChange = { [weak self] in
+            DispatchQueue.main.async { self?.updateStatusItem() }
+        }
         store.start()
 
         setupStatusItem()
@@ -1375,6 +1529,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyPlacement() }
         }
+        // 息屏 / 休眠暂停轮询省电，亮屏 / 唤醒后恢复刷新并重新摆放
+        let onSleep: @Sendable (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.store.pause() }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main, using: onSleep)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main, using: onSleep)
+
         // 显示器插拔 / 合盖 / 分辨率变化：屏幕信息可能分几次更新，稍等再摆放
         let relayout: @Sendable (Notification) -> Void = { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -1384,12 +1547,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        let onWake: @Sendable (Notification) -> Void = { [weak self] note in
+            MainActor.assumeIsolated { self?.store.resume() }
+            relayout(note)
+        }
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main, using: relayout)
         NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: relayout)
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: onWake)
         NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main, using: relayout)
+            forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main, using: onWake)
 
         if let path = ProcessInfo.processInfo.environment["KOMARI_WIDGET_SNAPSHOT"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
@@ -1649,13 +1816,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func setupStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let b = item.button {
             b.image = NSImage(systemSymbolName: "server.rack", accessibilityDescription: "Komari Widget")
+            b.imagePosition = .imageLeading
             b.target = self
             b.action = #selector(statusItemClicked)
         }
         statusItem = item
+        updateStatusItem()
+    }
+
+    func updateStatusItem() {
+        guard let b = statusItem?.button else { return }
+        guard store.config.showStatusBarCount else {
+            b.attributedTitle = NSAttributedString(string: "")
+            b.contentTintColor = nil
+            return
+        }
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        if !store.nodes.isEmpty {
+            let online = store.nodes.filter(\.online).count
+            let total = store.nodes.count
+            let degraded = online < total || store.errorText != nil
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: degraded ? NSColor.systemOrange : NSColor.labelColor,
+            ]
+            b.attributedTitle = NSAttributedString(string: " \(online)/\(total)", attributes: attrs)
+            b.contentTintColor = degraded ? .systemOrange : nil
+        } else if store.errorText != nil {
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: NSColor.systemOrange,
+            ]
+            b.attributedTitle = NSAttributedString(string: " !", attributes: attrs)
+            b.contentTintColor = .systemOrange
+        } else {
+            b.attributedTitle = NSAttributedString(string: "")
+            b.contentTintColor = nil
+        }
     }
 
     @objc func statusItemClicked() {
@@ -1672,6 +1872,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         remember(Placement(display: s.displayUUID, fx: 1, fy: 1, t: Date().timeIntervalSince1970))
     }
 
+    func showQuickSetup() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "面板与密钥设置"
+        alert.informativeText = "输入 Komari 面板地址；公开面板可将 API Key 留空。"
+        alert.addButton(withTitle: "保存并重载")
+        alert.addButton(withTitle: "取消")
+
+        let urlField = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        urlField.stringValue = store.config.baseURL
+        urlField.placeholderString = "https://komari.example.com"
+
+        let keyField = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        keyField.placeholderString = "API Key（留空则保持不变 / 公开面板）"
+
+        let stack = NSStackView(views: [
+            NSTextField(labelWithString: "面板地址："),
+            urlField,
+            NSTextField(labelWithString: "API Key（写入 macOS 钥匙串）："),
+            keyField,
+        ])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.frame = NSRect(x: 0, y: 0, width: 280, height: 96)
+        alert.accessoryView = stack
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let rawURL = urlField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawURL.isEmpty else { return }
+
+        var cfg = store.config
+        cfg.baseURL = rawURL
+        if let host = URL(string: rawURL)?.host, !host.isEmpty {
+            cfg.keychainAccount = host
+        }
+        cfg.save()
+
+        let rawKey = keyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !rawKey.isEmpty {
+            saveAPIKey(rawKey, service: cfg.keychainService, account: cfg.keychainAccount)
+        }
+        store.reloadConfig()
+        fitWindow()
+    }
+
     func makeMenu() -> NSMenu {
         let m = NSMenu()
         m.addItem(withTitle: "打开 Komari 面板", action: #selector(menuOpen), keyEquivalent: "").target = self
@@ -1682,6 +1928,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                              action: #selector(menuToggleLock), keyEquivalent: "")
         lock.target = self
         m.addItem(.separator())
+        m.addItem(withTitle: "面板与密钥设置…", action: #selector(menuSetup), keyEquivalent: "").target = self
         m.addItem(withTitle: "编辑配置…", action: #selector(menuEditConfig), keyEquivalent: "").target = self
         m.addItem(withTitle: "重新载入配置", action: #selector(menuReload), keyEquivalent: "").target = self
         m.addItem(.separator())
@@ -1693,6 +1940,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func menuMoveHere() { moveToTopRight() }
     @objc func menuToggleLock() { positionLocked.toggle() }
     @objc func menuRefresh() { Task { await store.refresh(forceLatency: true) } }
+    @objc func menuSetup() { showQuickSetup() }
     @objc func menuEditConfig() { NSWorkspace.shared.open(WidgetConfig.url) }
     @objc func menuReload() { store.reloadConfig(); fitWindow() }
     @objc func menuQuit() { NSApp.terminate(nil) }
