@@ -2,6 +2,8 @@
 
 基于 SwiftUI + AppKit 单文件实现的 macOS 原生桌面监控小组件，对接 Komari 面板 API，直接常驻于桌面层显示各服务器节点的实时状态。
 
+![Komari-Widget 预览](assets/preview.png)
+
 ## 功能特点
 
 - **原生单文件构建**：仅依赖系统框架（`AppKit`、`SwiftUI`、`Charts`），通过 `swiftc` 直接编译为 `.app`，无需 Xcode 工程。
