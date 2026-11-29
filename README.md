@@ -20,7 +20,7 @@
   <img alt="Komari-Widget 桌面预览" src="assets/preview-dark.png" width="760">
 </picture>
 
-<sub>自动随 GitHub 深浅色主题切换预览（图中节点名称与数据均为脱敏演示数据）</sub>
+<sub>自动随 GitHub 深浅色主题切换预览</sub>
 
 </div>
 

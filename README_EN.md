@@ -20,7 +20,7 @@
   <img alt="Komari-Widget Desktop Preview" src="assets/preview-dark.png" width="760">
 </picture>
 
-<sub>Automatically adapts to GitHub's light/dark theme (all node names & metrics shown above are synthetic demo data)</sub>
+<sub>Automatically adapts to GitHub's light and dark themes</sub>
 
 </div>
 
