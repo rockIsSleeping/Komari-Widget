@@ -136,7 +136,7 @@ security add-generic-password -U \
 | `latencyRegions` | `[String]` | `["浙江"]` | 延迟探针地区前缀列表（多地区自动取中位数，留空 `[]` 则直接匹配运营商名） |
 | `latencyCarriers` | `[String]` | `["电信", "联通", "移动"]` | 延迟探针线路名列表 |
 | `showStatusBarCount` | `Bool` | `true` | 是否在菜单栏图标旁显示在线节点摘要（如 `3/3`） |
-| `cardStyle` | `String` | `"glass"` | 卡片背景样式：`"glass"`（毛玻璃）或 `"solid"`（类原生不透明卡片，支持右键一键切换） |
+| `cardStyle` | `String` | `"solid"` | 卡片背景样式：`"solid"`（类原生不透明卡片）或 `"glass"`（毛玻璃），支持右键一键切换 |
 | `excludedNodeIDs` | `[String]` | `[]` | 需要隐藏的节点 UUID 列表 |
 | `resetDays` | `[String: Int]` | `{}` | 每月流量重置日，键支持节点 UUID 或节点名 |
 
@@ -155,7 +155,7 @@ security add-generic-password -U \
 ```json
 {
   "baseURL": "https://komari.example.com",
-  "cardStyle": "glass",
+  "cardStyle": "solid",
   "columns": 4,
   "excludedNodeIDs": [],
   "historyMinutes": 10,

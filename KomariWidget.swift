@@ -21,7 +21,7 @@ struct WidgetConfig: Codable {
     var latencyRegions: [String] = ["浙江"]
     var latencyCarriers: [String] = ["电信", "联通", "移动"]
     var showStatusBarCount = true
-    var cardStyle = "glass"
+    var cardStyle = "solid"
     var excludedNodeIDs: Set<String> = []
     /// 每月流量重置日，键为节点 UUID（也兼容节点名），例如：["node-uuid": 1]
     var resetDays: [String: Int] = [:]
@@ -626,7 +626,7 @@ struct VisualEffect: NSViewRepresentable {
 }
 
 private struct CardSolidKey: EnvironmentKey {
-    static let defaultValue = false
+    static let defaultValue = true
 }
 
 extension EnvironmentValues {

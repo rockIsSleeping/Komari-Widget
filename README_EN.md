@@ -136,7 +136,7 @@ security add-generic-password -U \
 | `latencyRegions` | `[String]` | `["浙江"]` | Ping task region prefixes (median across multiple; `[]` matches carriers directly) |
 | `latencyCarriers` | `[String]` | `["电信", "联通", "移动"]` | Ping task carrier/route suffixes |
 | `showStatusBarCount` | `Bool` | `true` | Show online node ratio (e.g. `3/3`) next to the menu bar icon |
-| `cardStyle` | `String` | `"glass"` | Card surface style: `"glass"` (frosted) or `"solid"` (opaque native widget card, toggleable from menu) |
+| `cardStyle` | `String` | `"solid"` | Card surface style: `"solid"` (opaque native widget card) or `"glass"` (frosted), toggleable from menu |
 | `excludedNodeIDs` | `[String]` | `[]` | Node UUIDs to hide from the widget |
 | `resetDays` | `[String: Int]` | `{}` | Monthly traffic reset day (keyed by node UUID or name) |
 
@@ -155,7 +155,7 @@ security add-generic-password -U \
 ```json
 {
   "baseURL": "https://komari.example.com",
-  "cardStyle": "glass",
+  "cardStyle": "solid",
   "columns": 4,
   "excludedNodeIDs": [],
   "historyMinutes": 10,
