@@ -20,7 +20,7 @@
   <img alt="Komari-Widget Desktop Preview" src="assets/preview-dark.png" width="760">
 </picture>
 
-<sub>Automatically adapts to GitHub's light and dark themes</sub>
+<sub>Komari-Widget Desktop Preview</sub>
 
 </div>
 
@@ -77,7 +77,7 @@
 
 - **macOS 14.0 (Sonoma)** or later
 - **Xcode Command Line Tools** (`xcode-select --install` for `swiftc`)
-- A running [Komari](https://github.com/komari-monitor/komari) monitoring server and API key
+- A running [Komari](https://github.com/komari-monitor/komari) monitoring server
 
 ### 1. Build, install & enable launch at login
 
@@ -103,11 +103,8 @@ security add-generic-password -U \
   -w "YOUR_KOMARI_API_KEY"
 ```
 
-> [!NOTE]
-> For advanced options, click **编辑配置… (Edit Config)** to open `~/Library/Application Support/KomariWidget/config.json`, then click **重新载入配置 (Reload Config)**.
-
 > [!TIP]
-> To compile locally without installing, run `./build.sh` (output: `build/KomariWidget.app`). Pushing a `v*` tag automatically triggers GitHub Actions (`release.yml`) to build a Universal (`arm64` + `x86_64`) Release archive.
+> To compile without installing, run `./build.sh` (output: `build/KomariWidget.app`), or download a prebuilt Universal binary from [Releases](https://github.com/rockIsSleeping/Komari-Widget/releases). For advanced options, click **编辑配置… (Edit Config)** to edit `~/Library/Application Support/KomariWidget/config.json`, then click **重新载入配置 (Reload Config)**.
 
 ### Uninstall
 
@@ -194,13 +191,13 @@ security add-generic-password -U \
 
 ---
 
-## Attribution & Disclaimer
+## Credits & Disclaimer
 
 > [!WARNING]
-> This project is intended solely for monitoring servers that you own or have explicit authorization to access. The author assumes no responsibility or liability for any unauthorized use, misuse, or resulting consequences.
+> This project is intended solely for monitoring servers that you own or have authorization to access. The author assumes no responsibility or liability for any unauthorized use, misuse, or resulting consequences.
 
-- This is an **unofficial third-party macOS desktop widget** built for [Komari](https://github.com/komari-monitor/komari) (MIT License) and is not affiliated with or endorsed by the Komari project. The `Komari` name and trademarks belong to their respective owners.
-- The 5-tier latency signal palette draws visual inspiration from the community theme [Komari Glassmorphism](https://github.com/sanrokamlan-prog/komari-theme-Glassmorphism). No third-party source code or image assets are bundled; all UI components and 16 OS vector icons are drawn natively in SwiftUI.
+- Backend: [Komari](https://github.com/komari-monitor/komari) (unofficial third-party macOS desktop client)
+- Latency color scale inspired by [Komari Glassmorphism](https://github.com/sanrokamlan-prog/komari-theme-Glassmorphism)
 
 ## License
 

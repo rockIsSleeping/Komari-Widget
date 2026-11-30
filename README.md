@@ -17,10 +17,10 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/preview-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="assets/preview.png">
-  <img alt="Komari-Widget 桌面预览" src="assets/preview-dark.png" width="760">
+  <img alt="Komari-Widget 桌面预览效果" src="assets/preview-dark.png" width="760">
 </picture>
 
-<sub>自动随 GitHub 深浅色主题切换预览</sub>
+<sub>Komari-Widget 桌面预览效果</sub>
 
 </div>
 
@@ -77,7 +77,7 @@
 
 - **macOS 14.0 (Sonoma)** 及以上
 - **Xcode Command Line Tools**（提供 `swiftc`，如未安装可执行 `xcode-select --install`）
-- 一个已部署的 [Komari](https://github.com/komari-monitor/komari) 监控面板及 API Key
+- 一个已部署的 [Komari](https://github.com/komari-monitor/komari) 监控面板
 
 ### 1. 编译、安装并注册开机自启
 
@@ -103,11 +103,8 @@ security add-generic-password -U \
   -w "YOUR_KOMARI_API_KEY"
 ```
 
-> [!NOTE]
-> 如需手动编辑完整配置，可在右键/菜单栏点击 **编辑配置…** 打开 `~/Library/Application Support/KomariWidget/config.json`，保存后点 **重新载入配置** 即刻生效。
-
 > [!TIP]
-> 仅需编译不安装时，可直接运行 `./build.sh`（产物位于 `build/KomariWidget.app`）。仓库也内置了 GitHub Actions（`release.yml`），推送 `v*` 标签即可自动构建 Apple Silicon + Intel 通用二进制 Release。
+> 仅需编译不安装可运行 `./build.sh`（产物在 `build/KomariWidget.app`），也可直接前往 [Releases](https://github.com/rockIsSleeping/Komari-Widget/releases) 下载通用二进制包。手动编辑完整配置请点 **编辑配置…** 打开 `~/Library/Application Support/KomariWidget/config.json`，保存后点 **重新载入配置** 生效。
 
 ### 卸载
 
@@ -194,13 +191,13 @@ security add-generic-password -U \
 
 ---
 
-## 版权声明与致谢
+## 致谢与声明
 
 > [!WARNING]
-> 本项目仅供合法监控自有或已获明确授权的服务器使用。请勿将其用于未经授权的访问、高频轮询或其他滥用行为；开发者不对任何未经授权或滥用行为及其产生的后果承担责任。
+> 本项目仅供监控自有或已获授权的服务器使用，开发者不对未经授权或滥用行为及其后果承担责任。
 
-- 本项目是面向 [Komari](https://github.com/komari-monitor/komari) 监控面板的**非官方第三方 macOS 桌面客户端**，与 Komari 官方项目无从属或官方背书关系。`Komari` 名称及相关品牌权益归原项目作者所有（Komari 后端项目采用 MIT 协议开源）。
-- 三网延迟色块的信号色分级参考了社区主题 [Komari Glassmorphism](https://github.com/sanrokamlan-prog/komari-theme-Glassmorphism) 的视觉风格；本项目未拷贝任何第三方源码或图片素材，全部界面与 16 种操作系统矢量图标均由 SwiftUI 原生实现。
+- 配套后端：[Komari](https://github.com/komari-monitor/komari)（非官方第三方桌面客户端）
+- 延迟色阶参考：[Komari Glassmorphism](https://github.com/sanrokamlan-prog/komari-theme-Glassmorphism)
 
 ## 许可证
 
