@@ -36,7 +36,7 @@
     </td>
     <td width="50%">
       <strong>🪟 Native macOS Desktop Layer</strong><br>
-      Renders on <code>desktopIconWindow + 2</code> with frosted glass vibrancy. Stays pinned during "Show Desktop" and fades out smoothly when entering Mission Control.
+      Renders on <code>desktopIconWindow + 2</code> with one-click switching between <strong>frosted glass</strong> and <strong>opaque native card</strong> styles (matching Apple Calendar/Notes widgets); fades out automatically in Mission Control.
     </td>
   </tr>
   <tr>
@@ -136,6 +136,7 @@ security add-generic-password -U \
 | `latencyRegions` | `[String]` | `["浙江"]` | Ping task region prefixes (median across multiple; `[]` matches carriers directly) |
 | `latencyCarriers` | `[String]` | `["电信", "联通", "移动"]` | Ping task carrier/route suffixes |
 | `showStatusBarCount` | `Bool` | `true` | Show online node ratio (e.g. `3/3`) next to the menu bar icon |
+| `cardStyle` | `String` | `"glass"` | Card surface style: `"glass"` (frosted) or `"solid"` (opaque native widget card, toggleable from menu) |
 | `excludedNodeIDs` | `[String]` | `[]` | Node UUIDs to hide from the widget |
 | `resetDays` | `[String: Int]` | `{}` | Monthly traffic reset day (keyed by node UUID or name) |
 
@@ -144,7 +145,7 @@ security add-generic-password -U \
 | Action | Behavior |
 | :--- | :--- |
 | **Left-click card** | Opens your Komari dashboard in the default browser |
-| **Right-click / Menu bar icon** | Refresh now, snap to top-right, lock/unlock dragging, **quick setup**, edit/reload config, quit |
+| **Right-click / Menu bar icon** | Refresh now, snap to top-right, lock/unlock dragging, **toggle glass/solid card**, **quick setup**, edit/reload config, quit |
 | **Drag when unlocked** | Freely reposition (snaps within `24pt` of edges); saved per connected display combo |
 | **Hover OS icon / latency bars** | Shows full OS string or per-round regional latency breakdown |
 
@@ -154,6 +155,7 @@ security add-generic-password -U \
 ```json
 {
   "baseURL": "https://komari.example.com",
+  "cardStyle": "glass",
   "columns": 4,
   "excludedNodeIDs": [],
   "historyMinutes": 10,

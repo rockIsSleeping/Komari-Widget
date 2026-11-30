@@ -21,6 +21,7 @@ struct WidgetConfig: Codable {
     var latencyRegions: [String] = ["浙江"]
     var latencyCarriers: [String] = ["电信", "联通", "移动"]
     var showStatusBarCount = true
+    var cardStyle = "glass"
     var excludedNodeIDs: Set<String> = []
     /// 每月流量重置日，键为节点 UUID（也兼容节点名），例如：["node-uuid": 1]
     var resetDays: [String: Int] = [:]
@@ -41,6 +42,7 @@ struct WidgetConfig: Codable {
         latencyRegions = try c.decodeIfPresent([String].self, forKey: .latencyRegions) ?? d.latencyRegions
         latencyCarriers = try c.decodeIfPresent([String].self, forKey: .latencyCarriers) ?? d.latencyCarriers
         showStatusBarCount = try c.decodeIfPresent(Bool.self, forKey: .showStatusBarCount) ?? d.showStatusBarCount
+        cardStyle = try c.decodeIfPresent(String.self, forKey: .cardStyle) ?? d.cardStyle
         excludedNodeIDs = try c.decodeIfPresent(Set<String>.self, forKey: .excludedNodeIDs) ?? d.excludedNodeIDs
         resetDays = try c.decodeIfPresent([String: Int].self, forKey: .resetDays) ?? d.resetDays
     }
@@ -623,15 +625,54 @@ struct VisualEffect: NSViewRepresentable {
     }
 }
 
+private struct CardSolidKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var cardSolid: Bool {
+        get { self[CardSolidKey.self] }
+        set { self[CardSolidKey.self] = newValue }
+    }
+}
+
+struct CardSurface: View {
+    var radius: CGFloat
+    @Environment(\.cardSolid) private var solid
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        if solid {
+            let fill = colorScheme == .dark
+                ? Color(.sRGB, red: 0.145, green: 0.145, blue: 0.157, opacity: 1)
+                : Color(.sRGB, white: 0.99, opacity: 1)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(fill)
+        } else {
+            VisualEffect(radius: radius)
+        }
+    }
+}
+
 struct Card<Content: View>: View {
     @ViewBuilder var content: Content
+    @Environment(\.cardSolid) private var solid
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let radius: CGFloat = solid ? 20 : 16
+        let borderOpacity: Double = solid ? (colorScheme == .dark ? 0.12 : 0.08) : 0.08
+        let shadowOpacity: Double = solid ? (colorScheme == .dark ? 0.36 : 0.18) : 0.22
+        let shadowRadius: CGFloat = solid ? 10 : 8
         content
             .padding(12)
             .frame(width: 220, alignment: .leading)
-            .background(VisualEffect(radius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
+            .background(CardSurface(radius: radius))
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(borderOpacity), lineWidth: 0.5)
+            )
+            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius, y: 3)
     }
 }
 
@@ -1414,8 +1455,14 @@ struct ContentView: View {
                 .font(.system(size: 9.5))
                 .foregroundStyle(store.errorText == nil ? Color.secondary : Color.orange)
                 .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(VisualEffect(radius: 8))
+                .background(CardSurface(radius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(store.config.cardStyle == "solid" ? 0.08 : 0), lineWidth: 0.5)
+                )
+                .shadow(color: .black.opacity(store.config.cardStyle == "solid" ? 0.14 : 0), radius: 4, y: 1.5)
         }
+        .environment(\.cardSolid, store.config.cardStyle == "solid")
         .padding(14)
         .fixedSize()
     }
@@ -1927,6 +1974,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let lock = m.addItem(withTitle: positionLocked ? "解锁位置（允许拖动）" : "锁定位置",
                              action: #selector(menuToggleLock), keyEquivalent: "")
         lock.target = self
+        let isSolid = store.config.cardStyle == "solid"
+        let styleItem = m.addItem(withTitle: isSolid ? "切换为毛玻璃背景" : "切换为不透明卡片",
+                                  action: #selector(menuToggleCardStyle), keyEquivalent: "")
+        styleItem.target = self
         m.addItem(.separator())
         m.addItem(withTitle: "面板与密钥设置…", action: #selector(menuSetup), keyEquivalent: "").target = self
         m.addItem(withTitle: "编辑配置…", action: #selector(menuEditConfig), keyEquivalent: "").target = self
@@ -1939,6 +1990,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func menuOpen() { openPanel() }
     @objc func menuMoveHere() { moveToTopRight() }
     @objc func menuToggleLock() { positionLocked.toggle() }
+    @objc func menuToggleCardStyle() {
+        var cfg = store.config
+        cfg.cardStyle = cfg.cardStyle == "solid" ? "glass" : "solid"
+        cfg.save()
+        store.reloadConfig()
+        fitWindow()
+    }
     @objc func menuRefresh() { Task { await store.refresh(forceLatency: true) } }
     @objc func menuSetup() { showQuickSetup() }
     @objc func menuEditConfig() { NSWorkspace.shared.open(WidgetConfig.url) }

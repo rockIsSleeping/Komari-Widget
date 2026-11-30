@@ -36,7 +36,7 @@
     </td>
     <td width="50%">
       <strong>🪟 桌面层原生融合</strong><br>
-      常驻 <code>desktopIconWindow + 2</code> 系统桌面小组件层，采用系统毛玻璃材质；「显示桌面」时稳固留驻，进入调度中心自动淡出不遮挡。
+      常驻 <code>desktopIconWindow + 2</code> 系统桌面小组件层，支持<strong>毛玻璃</strong>与<strong>不透明卡片</strong>（贴近系统日历/备忘录风格）一键切换；「显示桌面」时稳固留驻，进入调度中心自动淡出。
     </td>
   </tr>
   <tr>
@@ -136,6 +136,7 @@ security add-generic-password -U \
 | `latencyRegions` | `[String]` | `["浙江"]` | 延迟探针地区前缀列表（多地区自动取中位数，留空 `[]` 则直接匹配运营商名） |
 | `latencyCarriers` | `[String]` | `["电信", "联通", "移动"]` | 延迟探针线路名列表 |
 | `showStatusBarCount` | `Bool` | `true` | 是否在菜单栏图标旁显示在线节点摘要（如 `3/3`） |
+| `cardStyle` | `String` | `"glass"` | 卡片背景样式：`"glass"`（毛玻璃）或 `"solid"`（类原生不透明卡片，支持右键一键切换） |
 | `excludedNodeIDs` | `[String]` | `[]` | 需要隐藏的节点 UUID 列表 |
 | `resetDays` | `[String: Int]` | `{}` | 每月流量重置日，键支持节点 UUID 或节点名 |
 
@@ -144,7 +145,7 @@ security add-generic-password -U \
 | 操作 | 效果 |
 | :--- | :--- |
 | **左键单击卡片** | 在默认浏览器中打开 Komari 面板 |
-| **右键卡片 / 点击菜单栏图标** | 立即刷新、移到右上角、解锁/锁定拖动、**面板与密钥设置**、编辑或重载配置、退出 |
+| **右键卡片 / 点击菜单栏图标** | 立即刷新、移到右上角、解锁/锁定拖动、**切换毛玻璃/不透明卡片**、**面板与密钥设置**、编辑或重载配置、退出 |
 | **解锁后拖动卡片** | 自由摆放位置（靠边 `24pt` 内自动吸附），并按当前显示器组合独立记忆 |
 | **悬停图标 / 延迟色块** | 查看节点完整操作系统名称、各采样轮次时间与分地区延迟明细 |
 
@@ -154,6 +155,7 @@ security add-generic-password -U \
 ```json
 {
   "baseURL": "https://komari.example.com",
+  "cardStyle": "glass",
   "columns": 4,
   "excludedNodeIDs": [],
   "historyMinutes": 10,
