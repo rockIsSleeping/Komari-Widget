@@ -1335,7 +1335,7 @@ struct NodeCard: View {
 
                     VStack(spacing: 6) {
                         MetricBar(title: "CPU", value: node.cpu / 100)
-                        MetricBar(title: "内存", value: node.ramTotal > 0 ? node.ramUsed / node.ramTotal : 0)
+                        MetricBar(title: "MEM", value: node.ramTotal > 0 ? node.ramUsed / node.ramTotal : 0)
                     }
                     .padding(.top, 2)
 
